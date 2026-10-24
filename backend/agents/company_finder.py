@@ -23,6 +23,8 @@ def build_company_finder() -> Agent:
         name="Company Finder",
         model=model,
         tools=[ExaTools(api_key=os.getenv("EXA_API_KEY"))],
+        output_schema=CompanyFinderResponse,
+        structured_outputs=True,
 
         instructions=[
             "Given a target criteria, use web search to find matching companies.",

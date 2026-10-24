@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { AuthProvider } from "@/lib/auth";
 import "./globals.css";
 
 export const metadata: Metadata = {
-	title: "Vanguard | GTM Intelligence",
-	description: "Enterprise GTM intelligence and outreach workspace.",
+	title: "SCOUT-X | GTM Intelligence",
+	description: "AI-assisted account discovery, company research, decision-maker finding, and personalized outreach.",
 };
 
 export default function RootLayout({
@@ -13,7 +14,7 @@ export default function RootLayout({
 }>) {
 	return (
 		<html lang="en">
-			<body>{children}</body>
+			<body><AuthProvider>{children}</AuthProvider></body>
 		</html>
 	);
 }

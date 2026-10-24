@@ -20,6 +20,8 @@ def build_email_creator() -> Agent:
     return Agent(
         name="Email Creator",
         model=model,
+        output_schema=EmailCreatorResponse,
+        structured_outputs=True,
 
         instructions=[
             "Using the provided company details, contact information, and research triggers, draft hyper-personalized cold outreach emails.",

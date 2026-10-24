@@ -22,6 +22,8 @@ def build_company_researcher() -> Agent:
         name="Company Researcher",
         model=model,
         tools=[ExaTools(api_key=os.getenv("EXA_API_KEY"))],
+        output_schema=CompanyResearchResponse,
+        structured_outputs=True,
 
         instructions=[
             "Perform deep web research on the given target companies.",

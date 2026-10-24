@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -9,21 +9,19 @@ import {
   BriefcaseBusiness,
   Building2,
   Check,
-  ChevronDown,
   ChevronRight,
   CircleHelp,
   Clipboard,
-  FileText,
-  Globe2,
+  History,
   Layers3,
   LayoutDashboard,
+  LogOut,
   Menu,
   Network,
   Search,
   Send,
   Settings,
   SlidersHorizontal,
-  Sparkles,
   Target,
   TrendingUp,
   Users,
@@ -36,47 +34,85 @@ import {
   ContactInfo,
   OutreachEmail,
   PipelineResult,
-  runPipeline,
+  PipelineRunDetails,
+  PipelineRunSummary,
+  getPipelineRun,
+  getPipelineRuns,
 } from "@/lib/backendService";
+import { PipelineExecutionPanel } from "@/components/PipelineExecutionPanel";
+import { useAuth } from "@/lib/auth";
 
 type Icon = typeof LayoutDashboard;
 
-type View = "dashboard" | "accounts" | "signals" | "campaigns" | "settings";
+type View = "dashboard" | "accounts" | "signals" | "campaigns" | "history" | "settings";
 
 const navigation: { id: View; label: string; icon: Icon }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "accounts", label: "Target accounts", icon: Target },
   { id: "signals", label: "Research signals", icon: Activity },
   { id: "campaigns", label: "Outreach campaigns", icon: Send },
+  { id: "history", label: "Run history", icon: History },
 ];
 
-export function VanguardDashboard() {
+export function ScoutXDashboard() {
+  const { user, signOut } = useAuth();
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState<View>("dashboard");
   const [isSidebarOpen, setSidebarOpen] = useState(false);
-  const [criteria, setCriteria] = useState("B2B SaaS companies scaling their revenue team");
-  const [targetRole, setTargetRole] = useState("VP of Revenue or Founder");
-  const [isSearching, setSearching] = useState(false);
   const [result, setResult] = useState<PipelineResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
   const [selectedCompany, setSelectedCompany] = useState<CompanyInfo | null>(null);
+  const [pipelineRuns, setPipelineRuns] = useState<PipelineRunSummary[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyDetail, setHistoryDetail] = useState<PipelineRunDetails | null>(null);
+  const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
+  const [selectedRunLoading, setSelectedRunLoading] = useState(false);
+  const userName = String(user?.user_metadata?.full_name || user?.email?.split("@")[0] || "SCOUT-X member");
+  const userInitials = userName.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "U";
+
+  const refreshHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      setPipelineRuns(await getPipelineRuns());
+      setHistoryError(null);
+    } catch (requestError) {
+      setHistoryError(requestError instanceof Error ? requestError.message : "Unable to load pipeline history.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshHistory();
+  }, [refreshHistory]);
 
   const contactsByCompany = useMemo(() => indexByCompany(result?.contacts ?? [], "company_name"), [result]);
   const researchByCompany = useMemo(() => indexByCompany(result?.research ?? [], "company_name"), [result]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!criteria.trim() || isSearching) return;
-    setSearching(true);
-    setError(null);
+  function handlePipelineComplete(nextResult: PipelineResult) {
+    setResult(nextResult);
+    setHistoryDetail(null);
+    setSelectedRunId(null);
+    setSelectedCompany(nextResult.companies[0] ?? null);
+    void refreshHistory();
+  }
+
+  async function openHistoryRun(runId: number) {
+    setSelectedRunId(runId);
+    setHistoryDetail(null);
+    setHistoryError(null);
+    setSelectedRunLoading(true);
     try {
-      const nextResult = await runPipeline({ criteria: criteria.trim(), target_role: targetRole.trim() });
-      setResult(nextResult);
-      setSelectedCompany(nextResult.companies[0] ?? null);
+      const details = await getPipelineRun(runId);
+      setHistoryDetail(details);
+      setResult(details);
+      setSelectedCompany(details.companies[0] ?? null);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Unable to run the discovery pipeline.");
+      setHistoryError(requestError instanceof Error ? requestError.message : "Unable to load this pipeline run.");
     } finally {
-      setSearching(false);
+      setSelectedRunLoading(false);
     }
   }
 
@@ -87,7 +123,9 @@ export function VanguardDashboard() {
       setCopiedEmail(email.company_name);
       window.setTimeout(() => setCopiedEmail(null), 1800);
     } catch {
-      setError("Clipboard access is unavailable. Select the email text and copy it manually.");
+      const message = "Clipboard access is unavailable. Select the email text and copy it manually.";
+      setError(message);
+      setHistoryError(message);
     }
   }
 
@@ -96,22 +134,31 @@ export function VanguardDashboard() {
     setSidebarOpen(false);
   }
 
+  async function handleSignOut() {
+    setAccountMenuOpen(false);
+    try {
+      await signOut();
+    } catch (signOutError) {
+      setError(signOutError instanceof Error ? signOutError.message : "Unable to sign out. Please try again.");
+    }
+  }
+
   const activeLabel = navigation.find((item) => item.id === activeNav)?.label ?? "Settings";
 
   return (
     <div className="app-shell">
       <aside className={`sidebar ${isSidebarOpen ? "sidebar-open" : ""}`}>
         <div className="brand-row">
-          <div className="brand-mark">V</div>
-          <span className="brand-name">vanguard<span>.</span></span>
+          <div className="brand-mark">S</div>
+          <span className="brand-name">SCOUT-X<span>.</span></span>
           <button className="icon-button mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"><X size={18} /></button>
         </div>
-        <div className="workspace-switcher"><span className="workspace-dot" /> Acme Corporation <ChevronDown size={14} /></div>
+        <div className="workspace-switcher"><span className="workspace-dot" /> My workspace</div>
         <nav className="main-nav" aria-label="Main navigation">
           <p className="nav-caption">Workspace</p>
           {navigation.map(({ id, label, icon: NavIcon }) => (
             <button key={id} className={`nav-item ${activeNav === id ? "nav-active" : ""}`} onClick={() => changeView(id)}>
-              <NavIcon size={17} strokeWidth={1.8} /><span>{label}</span>{id === "accounts" && result && <small>{result.companies.length}</small>}{id === "signals" && result && <small>{result.research.length}</small>}
+              <NavIcon size={17} strokeWidth={1.8} /><span>{label}</span>{id === "accounts" && result && <small>{result.companies.length}</small>}{id === "signals" && result && <small>{result.research.length}</small>}{id === "history" && pipelineRuns.length > 0 && <small>{pipelineRuns.length}</small>}
             </button>
           ))}
           <p className="nav-caption nav-caption-lower">Manage</p>
@@ -121,7 +168,7 @@ export function VanguardDashboard() {
           <div className="usage-label"><span>Monthly enrichment</span><strong>68%</strong></div>
           <div className="usage-track"><span /></div>
           <p className="usage-copy">6,820 of 10,000 credits used</p>
-          <div className="user-row"><div className="avatar avatar-dark">JD</div><div><strong>Jordan Davis</strong><span>Admin</span></div><ChevronRight size={15} /></div>
+          <div className="user-row"><div className="avatar avatar-dark">{userInitials}</div><div><strong>{userName}</strong><span>Signed in</span></div></div>
         </div>
       </aside>
 
@@ -129,19 +176,15 @@ export function VanguardDashboard() {
         <header className="topbar">
           <button className="icon-button menu-trigger" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
           <div className="breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{activeLabel}</strong></div>
-          <div className="topbar-actions"><button className="icon-button" aria-label="Search"><Search size={18} /></button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="avatar avatar-green">JD</div></div>
+          <div className="topbar-actions"><button className="icon-button" aria-label="Search"><Search size={18} /></button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="account-menu-wrap"><button className="avatar avatar-green account-avatar" aria-label="Account menu" aria-expanded={accountMenuOpen} onClick={() => setAccountMenuOpen((open) => !open)}>{userInitials}</button>{accountMenuOpen && <div className="account-menu"><span className="account-email">{user?.email}</span><button onClick={() => void handleSignOut()}><LogOut size={15} /> Sign out</button></div>}</div></div>
         </header>
 
         <div className="dashboard-wrap">
           {activeNav !== "dashboard" && <ViewHeader activeNav={activeNav} result={result} />}
-          {activeNav === "settings" ? <SettingsView apiUrl={process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"} /> : activeNav === "accounts" ? <AccountsView companies={result?.companies ?? []} contactsByCompany={contactsByCompany} selectedCompany={selectedCompany} setSelectedCompany={setSelectedCompany} /> : activeNav === "signals" ? <SignalsView research={result?.research ?? []} /> : activeNav === "campaigns" ? <CampaignsView emails={result?.emails ?? []} copiedEmail={copiedEmail} copyEmail={copyEmail} /> : <>
-          <section className="welcome-row"><div><p className="eyebrow">Thursday, September 24, 2026</p><h1>Good morning, Jordan<span>.</span></h1><p className="welcome-copy">Here is what is moving across your go-to-market universe.</p></div><button className="outline-button"><CircleHelp size={16} /> Help center</button></section>
+          {activeNav === "history" ? <HistoryView runs={pipelineRuns} loading={historyLoading} error={historyError} onRefresh={refreshHistory} selectedRunId={selectedRunId} selectedRunLoading={selectedRunLoading} detail={historyDetail} onSelectRun={openHistoryRun} contactsByCompany={contactsByCompany} selectedCompany={selectedCompany} setSelectedCompany={setSelectedCompany} copiedEmail={copiedEmail} copyEmail={copyEmail} /> : activeNav === "settings" ? <SettingsView apiUrl={process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"} /> : activeNav === "accounts" ? <AccountsView companies={result?.companies ?? []} contactsByCompany={contactsByCompany} selectedCompany={selectedCompany} setSelectedCompany={setSelectedCompany} /> : activeNav === "signals" ? <SignalsView research={result?.research ?? []} /> : activeNav === "campaigns" ? <CampaignsView emails={result?.emails ?? []} copiedEmail={copiedEmail} copyEmail={copyEmail} /> : <>
+          <section className="welcome-row"><div><p className="eyebrow">Your workspace</p><h1>Welcome, {userName}<span>.</span></h1><p className="welcome-copy">Here is what is moving across your go-to-market universe.</p></div><button className="outline-button"><CircleHelp size={16} /> Help center</button></section>
 
-          <section className="discovery-panel">
-            <div className="discovery-heading"><div className="spark-icon"><Zap size={18} fill="currentColor" /></div><div><h2>Discover your next best accounts</h2><p>Tell Vanguard what you are looking for. We will find the signal.</p></div></div>
-            <form onSubmit={handleSubmit} className="discovery-form"><div className="input-shell"><Search size={18} /><input value={criteria} onChange={(event) => setCriteria(event.target.value)} aria-label="Account discovery criteria" /><button type="button" className="input-filter" aria-label="Add filter"><SlidersHorizontal size={16} /></button></div><div className="input-shell target-role-shell"><Users size={17} /><input value={targetRole} onChange={(event) => setTargetRole(event.target.value)} aria-label="Target decision maker role" /></div><button className="primary-button" disabled={isSearching}>{isSearching ? <><span className="button-spinner" /> Finding accounts</> : <><Sparkles size={16} /> Run discovery</>}</button></form>
-            <div className="suggestions"><span>Try a template:</span><button onClick={() => setCriteria("Fintech companies hiring VP-level sales leaders")}>Fintech hiring leaders</button><button onClick={() => setCriteria("Series B SaaS companies in North America")}>Series B SaaS in North America</button><button onClick={() => setCriteria("Healthcare companies expanding into enterprise")}>Healthcare expansion</button></div>
-          </section>
+          <PipelineExecutionPanel onComplete={handlePipelineComplete} />
 
           {error && <div className="search-error"><X size={15} /> {error}</div>}
           {result && !error && <div className="search-success"><Check size={15} /> Discovery complete. {result.companies.length} accounts matched your criteria.</div>}
@@ -159,7 +202,7 @@ export function VanguardDashboard() {
           </div>
 
           <CampaignsView emails={(result?.emails ?? []).slice(0, 1)} copiedEmail={copiedEmail} copyEmail={copyEmail} compact />
-          <footer className="footer"><span>Vanguard Intelligence Platform</span><span>Data refreshed 2 min ago <span className="live-dot" /></span></footer>
+          <footer className="footer"><span>SCOUT-X GTM Intelligence</span><span>Data refreshed 2 min ago <span className="live-dot" /></span></footer>
           </>}
         </div>
       </main>
@@ -196,9 +239,68 @@ function ViewHeader({ activeNav, result }: { activeNav: View; result: PipelineRe
     accounts: ["Target accounts", "Every account discovered by your latest pipeline run."],
     signals: ["Research signals", "Recent triggers and context from your target market."],
     campaigns: ["Outreach campaigns", "Review and copy personalized drafts generated for your contacts."],
-    settings: ["Settings", "Manage the connection between Vanguard and your workspace."],
+    history: ["Run history", "Open a past search to review its accounts, contacts, signals, and email drafts."],
+    settings: ["Settings", "Manage the connection between SCOUT-X and your workspace."],
   };
-  return <section className="welcome-row page-view-header"><div><p className="eyebrow">{result ? `${result.companies.length} accounts in current run` : "No pipeline run yet"}</p><h1>{titles[activeNav][0]}<span>.</span></h1><p className="welcome-copy">{titles[activeNav][1]}</p></div></section>;
+  const eyebrow = activeNav === "history" ? "Saved discovery results" : result ? `${result.companies.length} accounts in current run` : "No pipeline run yet";
+  return <section className="welcome-row page-view-header"><div><p className="eyebrow">{eyebrow}</p><h1>{titles[activeNav][0]}<span>.</span></h1><p className="welcome-copy">{titles[activeNav][1]}</p></div></section>;
+}
+
+function HistoryView({
+  runs,
+  loading,
+  error,
+  onRefresh,
+  selectedRunId,
+  selectedRunLoading,
+  detail,
+  onSelectRun,
+  contactsByCompany,
+  selectedCompany,
+  setSelectedCompany,
+  copiedEmail,
+  copyEmail,
+}: {
+  runs: PipelineRunSummary[];
+  loading: boolean;
+  error: string | null;
+  onRefresh: () => void;
+  selectedRunId: number | null;
+  selectedRunLoading: boolean;
+  detail: PipelineRunDetails | null;
+  onSelectRun: (runId: number) => void;
+  contactsByCompany: Record<string, ContactInfo[]>;
+  selectedCompany: CompanyInfo | null;
+  setSelectedCompany: (company: CompanyInfo) => void;
+  copiedEmail: string | null;
+  copyEmail: (email: OutreachEmail) => void;
+}) {
+  return <div className="history-layout">
+    <section className="history-list-panel">
+      <div className="section-heading"><div><p className="eyebrow">Saved searches</p><h2>Pipeline runs</h2></div><button className="icon-button" aria-label="Refresh run history" onClick={onRefresh}><History size={16} /></button></div>
+      {error && <div className="search-error"><X size={15} /> {error}</div>}
+      {loading && <p className="history-message">Loading saved runs…</p>}
+      {!loading && !runs.length && <EmptyState text="No saved runs yet. Run discovery to add the first one." />}
+      <div className="history-run-list">{runs.map((run) => <button key={run.id} className={`history-run-item ${selectedRunId === run.id ? "history-run-selected" : ""}`} onClick={() => onSelectRun(run.id)}>
+        <span className="history-run-date">{new Date(run.created_at).toLocaleString()}</span>
+        <strong>{run.criteria}</strong>
+        <span className="history-run-open">Open run <ChevronRight size={14} /></span>
+      </button>)}</div>
+    </section>
+    <section className="history-detail-panel">
+      {!selectedRunId && <EmptyState text="Choose a saved run to view its results." />}
+      {selectedRunId && selectedRunLoading && <p className="history-message">Loading run details…</p>}
+      {detail && !selectedRunLoading && <>
+        <div className="history-detail-heading"><p className="eyebrow">Saved {new Date(detail.created_at).toLocaleString()}</p><h2>{detail.criteria}</h2><p>{detail.companies.length} accounts · {detail.contacts.length} contacts · {detail.research.length} research reports · {detail.emails.length} email drafts</p></div>
+        <AccountsView companies={detail.companies} contactsByCompany={contactsByCompany} selectedCompany={selectedCompany} setSelectedCompany={setSelectedCompany} />
+        <section className="section-block full-view-block history-contacts"><div className="section-heading"><div><p className="eyebrow">Decision makers</p><h2>{detail.contacts.length} contacts</h2></div></div>
+          {detail.contacts.length ? <div className="history-contact-list">{detail.contacts.map((contact, index) => <div className="history-contact-row" key={`${contact.company_name}-${contact.full_name}-${index}`}><div className="avatar avatar-tan">{contact.full_name.split(" ").map((part) => part[0]).join("")}</div><div><strong>{contact.full_name}</strong><span>{contact.title} · {contact.company_name}</span>{contact.background_context && <small>{contact.background_context}</small>}</div></div>)}</div> : <EmptyState text="No contacts were saved for this run." />}
+        </section>
+        <SignalsView research={detail.research} />
+        <CampaignsView emails={detail.emails} copiedEmail={copiedEmail} copyEmail={copyEmail} />
+      </>}
+    </section>
+  </div>;
 }
 
 function AccountsView({ companies, contactsByCompany, selectedCompany, setSelectedCompany }: { companies: CompanyInfo[]; contactsByCompany: Record<string, ContactInfo[]>; selectedCompany: CompanyInfo | null; setSelectedCompany: (company: CompanyInfo) => void }) {
@@ -215,7 +317,7 @@ function CampaignsView({ emails, copiedEmail, copyEmail, compact = false }: { em
 }
 
 function SettingsView({ apiUrl }: { apiUrl: string }) {
-  return <section className="settings-view"><div className="settings-card"><div className="mini-icon"><Network size={17} /></div><div><h2>Backend connection</h2><p>Vanguard sends discovery requests to the configured FastAPI service.</p></div><span className="status-pill"><span /> Configured</span></div><div className="settings-field"><label htmlFor="api-url">API base URL</label><input id="api-url" value={apiUrl} readOnly /></div><p className="settings-note">Set <code>NEXT_PUBLIC_API_URL</code> in the frontend environment to change this URL.</p></section>;
+  return <section className="settings-view"><div className="settings-card"><div className="mini-icon"><Network size={17} /></div><div><h2>Backend connection</h2><p>SCOUT-X sends discovery requests to the configured FastAPI service.</p></div><span className="status-pill"><span /> Configured</span></div><div className="settings-field"><label htmlFor="api-url">API base URL</label><input id="api-url" value={apiUrl} readOnly /></div><p className="settings-note">Set <code>NEXT_PUBLIC_API_URL</code> in the frontend environment to change this URL.</p></section>;
 }
 
 function EmptyState({ text }: { text: string }) {

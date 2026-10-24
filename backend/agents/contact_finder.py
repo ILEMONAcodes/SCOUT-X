@@ -22,6 +22,8 @@ def build_contact_finder() -> Agent:
         name="Contact Finder",
         model=model,
         tools=[ExaTools(api_key=os.getenv("EXA_API_KEY"))],
+        output_schema=ContactFinderResponse,
+        structured_outputs=True,
 
         instructions=[
             "Given target companies and a target role, use web search to find real decision-makers.",

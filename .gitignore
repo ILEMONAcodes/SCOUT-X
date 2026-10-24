@@ -4,6 +4,7 @@ venv/
 __pycache__/
 *.pyc
 .env
+/frontend/.env.local
 
 # Node / Frontend
 node_modules/
