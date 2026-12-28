@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import (
-    create_engine, Column, Integer, String, Text, ForeignKey, DateTime, JSON,
+    create_engine, Column, Float, Integer, String, Text, ForeignKey, DateTime, JSON,
     text,
 )
 from sqlalchemy.engine import make_url
@@ -44,6 +44,8 @@ class PipelineRunDB(Base):
     user_id = Column(PGUUID(as_uuid=True), ForeignKey("auth.users.id", ondelete="CASCADE"), nullable=False, index=True)
     organization_id = Column(PGUUID(as_uuid=True), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True)
     criteria = Column(String, index=True)
+    offer = Column(Text)
+    sender_company = Column(String)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     companies = relationship("CompanyDB", back_populates="pipeline_run", cascade="all, delete-orphan")
@@ -76,6 +78,10 @@ class CompanyDB(Base):
     description = Column(Text)
     size = Column(String)
     location = Column(String)
+    sources = Column(JSON)
+    confidence = Column(Float)
+    icp_score = Column(Integer)
+    score_reasons = Column(JSON)
 
     pipeline_run = relationship("PipelineRunDB", back_populates="companies")
 
@@ -88,6 +94,9 @@ class ContactDB(Base):
     full_name = Column(String)
     title = Column(String)
     background_context = Column(Text)
+    profile_url = Column(String)
+    sources = Column(JSON)
+    confidence = Column(Float)
 
     pipeline_run = relationship("PipelineRunDB", back_populates="contacts")
 
@@ -98,7 +107,10 @@ class ResearchDB(Base):
     pipeline_run_id = Column(Integer, ForeignKey("pipeline_runs.id"))
     company_name = Column(String, index=True)
     triggers = Column(JSON)
+    signals = Column(JSON)
     summary = Column(Text)
+    sources = Column(JSON)
+    confidence = Column(Float)
 
     pipeline_run = relationship("PipelineRunDB", back_populates="research")
 
@@ -112,6 +124,8 @@ class EmailDB(Base):
     recipient_title = Column(String)
     subject_line = Column(String)
     email_body = Column(Text)
+    signal_used = Column(Text)
+    personalization_basis = Column(Text)
 
     pipeline_run = relationship("PipelineRunDB", back_populates="emails")
 
@@ -129,13 +143,40 @@ def init_db():
     protected = {name for name, rls in rows if rls}
     missing = required - present
     unprotected = required - protected
-    if missing or unprotected:
+    required_columns = {
+        ("pipeline_runs", "offer"), ("pipeline_runs", "sender_company"),
+        ("companies", "sources"), ("companies", "confidence"),
+        ("companies", "icp_score"), ("companies", "score_reasons"),
+        ("contacts", "profile_url"), ("contacts", "sources"),
+        ("contacts", "confidence"),
+        ("research", "signals"), ("research", "sources"),
+        ("research", "confidence"),
+        ("emails", "signal_used"), ("emails", "personalization_basis"),
+    }
+    with engine.connect() as connection:
+        column_rows = connection.execute(text("""
+            SELECT table_name, column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+        """)).all()
+    present_columns = {(table, column) for table, column in column_rows}
+    missing_columns = required_columns - present_columns
+    if missing or unprotected or missing_columns:
         details = []
         if missing:
             details.append("missing tables: " + ", ".join(sorted(missing)))
         if unprotected:
             details.append("RLS not enabled: " + ", ".join(sorted(unprotected)))
-        raise RuntimeError("Run the Supabase Phase 2 migration before starting the API (" + "; ".join(details) + ").")
+        if missing_columns:
+            details.append(
+                "missing columns: "
+                + ", ".join(f"{t}.{c}" for t, c in sorted(missing_columns))
+            )
+        raise RuntimeError(
+            "Apply the Supabase migrations before starting the API: "
+            "202610240001_phase2_auth_multitenancy.sql, then "
+            "202612280001_phase3_offer_sources.sql (" + "; ".join(details) + ")."
+        )
 
 
 def apply_rls_context(session, user_id: UUID) -> None:
@@ -149,7 +190,13 @@ def apply_rls_context(session, user_id: UUID) -> None:
 def save_pipeline_result(result, *, user_id: UUID, organization_id: UUID | None = None):
     """Persist one validated pipeline result and all of its related records."""
     session = SessionLocal()
-    run = PipelineRunDB(user_id=user_id, organization_id=organization_id, criteria=result.criteria)
+    run = PipelineRunDB(
+        user_id=user_id,
+        organization_id=organization_id,
+        criteria=result.criteria,
+        offer=getattr(result, "offer", None),
+        sender_company=getattr(result, "sender_company", None),
+    )
     run.companies = [
         CompanyDB(
             name=company.name,
@@ -157,6 +204,10 @@ def save_pipeline_result(result, *, user_id: UUID, organization_id: UUID | None 
             description=company.description,
             size=company.size,
             location=company.location,
+            sources=[source.model_dump() for source in company.sources],
+            confidence=company.confidence,
+            icp_score=company.icp_score,
+            score_reasons=company.score_reasons,
         )
         for company in result.companies
     ]
@@ -166,6 +217,9 @@ def save_pipeline_result(result, *, user_id: UUID, organization_id: UUID | None 
             full_name=contact.full_name,
             title=contact.title,
             background_context=contact.background_context,
+            profile_url=contact.profile_url,
+            sources=[source.model_dump() for source in contact.sources],
+            confidence=contact.confidence,
         )
         for contact in result.contacts
     ]
@@ -173,7 +227,10 @@ def save_pipeline_result(result, *, user_id: UUID, organization_id: UUID | None 
         ResearchDB(
             company_name=research.company_name,
             triggers=research.triggers,
+            signals=[signal.model_dump() for signal in research.signals],
             summary=research.summary,
+            sources=[source.model_dump() for source in research.sources],
+            confidence=research.confidence,
         )
         for research in result.research
     ]
@@ -184,6 +241,8 @@ def save_pipeline_result(result, *, user_id: UUID, organization_id: UUID | None 
             recipient_title=email.recipient_title,
             subject_line=email.subject_line,
             email_body=email.email_body,
+            signal_used=email.signal_used,
+            personalization_basis=email.personalization_basis,
         )
         for email in result.emails
     ]

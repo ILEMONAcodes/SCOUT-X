@@ -33,6 +33,7 @@ import {
   PipelineResult,
   PipelineRunDetails,
   PipelineRunSummary,
+  SourceRef,
   getPipelineRun,
   getPipelineRuns,
 } from "@/lib/backendService";
@@ -263,6 +264,20 @@ export function ScoutXDashboard() {
               <button type="button" className="sx-icon-button" onClick={() => setBanner(null)} aria-label="Dismiss message">
                 <X size={18} aria-hidden="true" />
               </button>
+            </div>
+          )}
+
+          {result?.warnings && result.warnings.length > 0 && (
+            <div className="sx-alert sx-alert-warning sx-banner" role="status">
+              <CircleAlert size={20} aria-hidden="true" />
+              <div>
+                <strong>A few honest notes on these results:</strong>
+                <ul className="sx-warning-list">
+                  {result.warnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              </div>
             </div>
           )}
 
@@ -673,6 +688,20 @@ function AccountExplorer({
                       <span className="sx-account-contact">
                         {contact ? `${contact.full_name} · ${contact.title}` : "No contact found yet"}
                       </span>
+                      {(company.icp_score != null || company.confidence != null) && (
+                        <span className="sx-account-badges">
+                          {company.icp_score != null && (
+                            <span className="sx-score-badge" title="Fit score from the evidence we found">
+                              Fit {company.icp_score}/100
+                            </span>
+                          )}
+                          {company.confidence != null && (
+                            <span className="sx-confidence-badge">
+                              {confidenceLabel(company.confidence)} confidence
+                            </span>
+                          )}
+                        </span>
+                      )}
                     </span>
                     <ChevronRight size={20} className="sx-account-chevron" aria-hidden="true" />
                   </button>
@@ -733,6 +762,23 @@ function AccountDetail({
         </a>
       )}
 
+      {company.icp_score != null && (
+        <>
+          <h4>Why this score ({company.icp_score}/100)</h4>
+          <ul className="sx-reason-list">
+            {(company.score_reasons ?? []).map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {company.sources && company.sources.length > 0 && (
+        <>
+          <h4>Sources</h4>
+          <SourceLinks sources={company.sources} />
+        </>
+      )}
+
       <h4>Who to talk to</h4>
       {contacts.length ? (
         <ul className="sx-contact-list">
@@ -743,6 +789,17 @@ function AccountDetail({
                 <strong>{contact.full_name}</strong>
                 <small>{contact.title}</small>
                 {contact.background_context && <small className="sx-contact-context">{contact.background_context}</small>}
+                {contact.confidence != null && (
+                  <small>{confidenceLabel(contact.confidence)} confidence</small>
+                )}
+                {contact.profile_url && (
+                  <a className="sx-text-link" href={contact.profile_url} target="_blank" rel="noreferrer">
+                    View profile <ExternalLink size={13} aria-hidden="true" />
+                  </a>
+                )}
+                {contact.sources && contact.sources.length > 0 && (
+                  <SourceLinks sources={contact.sources} compact />
+                )}
               </span>
             </li>
           ))}
@@ -755,14 +812,9 @@ function AccountDetail({
       {research ? (
         <>
           <p className="sx-detail-description">{research.summary}</p>
-          {research.triggers.length > 0 && (
-            <ul className="sx-trigger-list">
-              {research.triggers.map((trigger, index) => (
-                <li key={`${trigger}-${index}`}>
-                  <Zap size={15} aria-hidden="true" /> {trigger}
-                </li>
-              ))}
-            </ul>
+          <SignalItems research={research} />
+          {research.sources && research.sources.length > 0 && (
+            <SourceLinks sources={research.sources} compact />
           )}
         </>
       ) : (
@@ -798,13 +850,7 @@ function SignalsList({
           <span className="sx-signal-icon" aria-hidden="true"><Zap size={20} /></span>
           <div className="sx-signal-copy">
             <h3>{item.company_name}</h3>
-            {item.triggers.length > 0 && (
-              <ul className="sx-trigger-list">
-                {item.triggers.map((trigger, triggerIndex) => (
-                  <li key={`${trigger}-${triggerIndex}`}>{trigger}</li>
-                ))}
-              </ul>
-            )}
+            <SignalItems research={item} />
             <p>{item.summary}</p>
             <button type="button" className="sx-text-link" onClick={() => onSeeAccount(item.company_name)}>
               See this account <ArrowRight size={15} aria-hidden="true" />
@@ -850,6 +896,11 @@ function DraftEditor({
   const bodyId = `draft-body-${slug(email.company_name)}-${slug(email.recipient_name)}${compact ? "-detail" : ""}`;
   return (
     <div className="sx-draft-editor">
+      {email.signal_used && (
+        <p className="sx-draft-signal">
+          <Zap size={15} aria-hidden="true" /> Built on this signal: {email.signal_used}
+        </p>
+      )}
       <div className="sx-field">
         <label htmlFor={subjectId}>Subject</label>
         <input
@@ -909,6 +960,68 @@ function EmptyState({
       )}
     </section>
   );
+}
+
+function confidenceLabel(confidence: number) {
+  if (confidence >= 0.75) return "High";
+  if (confidence >= 0.45) return "Medium";
+  return "Low";
+}
+
+function SourceLinks({ sources, compact = false }: { sources: SourceRef[]; compact?: boolean }) {
+  return (
+    <ul className={`sx-source-list ${compact ? "sx-source-list-compact" : ""}`}>
+      {sources.map((source, index) => (
+        <li key={`${source.url}-${index}`}>
+          <a href={source.url} target="_blank" rel="noreferrer">
+            {source.title || source.url}
+            <ExternalLink size={13} aria-hidden="true" />
+          </a>
+          {source.published_at && <small> · {source.published_at}</small>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SignalItems({ research }: { research: CompanyResearch }) {
+  const signals = research.signals ?? [];
+  if (signals.length > 0) {
+    return (
+      <ul className="sx-trigger-list">
+        {signals.map((signal, index) => (
+          <li key={`${signal.text}-${index}`}>
+            <Zap size={15} aria-hidden="true" />
+            <span>
+              {signal.text}
+              {signal.source_url && (
+                <>
+                  {" "}
+                  <a href={signal.source_url} target="_blank" rel="noreferrer">
+                    {signal.source_title || "Source"}
+                    <ExternalLink size={13} aria-hidden="true" />
+                  </a>
+                  {signal.published_at && <small> · {signal.published_at}</small>}
+                </>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (research.triggers.length > 0) {
+    return (
+      <ul className="sx-trigger-list">
+        {research.triggers.map((trigger, index) => (
+          <li key={`${trigger}-${index}`}>
+            <Zap size={15} aria-hidden="true" /> {trigger}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return null;
 }
 
 function normalize(value: string) {

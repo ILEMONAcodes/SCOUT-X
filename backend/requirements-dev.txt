@@ -1,0 +1,4 @@
+# Test-only dependencies. The workflow/model tests run without agno, Exa,
+# API keys, or a database: agents are faked and injected.
+pytest
+pydantic==2.9.2

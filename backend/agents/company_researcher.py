@@ -1,34 +1,35 @@
-# backend/agents/company_researcher.py
 from __future__ import annotations
-import os
+
 from typing import List
+
 from pydantic import BaseModel, Field
-from agno.agent import Agent
-from agno.models.openai import OpenAIChat
-from agno.tools.exa import ExaTools
+
+from backend.agents.common import TRUST_INSTRUCTIONS, build_model, build_search_tools
 from backend.models import CompanyResearch
 
-class CompanyResearchResponse(BaseModel):
-    research: List[CompanyResearch] = Field(..., description="Deep research findings and triggers for target companies")
 
-def build_company_researcher() -> Agent:
-    model = OpenAIChat(
-        id="openrouter/free",
-        base_url="https://openrouter.ai/api/v1",
-        api_key=os.getenv("OPENROUTER_API_KEY"),
-    )
+class CompanyResearchResponse(BaseModel):
+    research: List[CompanyResearch] = Field(..., description="Research findings for the company")
+
+
+def build_company_researcher():
+    from agno.agent import Agent
 
     return Agent(
         name="Company Researcher",
-        model=model,
-        tools=[ExaTools(api_key=os.getenv("EXA_API_KEY"))],
+        model=build_model(),
+        tools=build_search_tools(),
         output_schema=CompanyResearchResponse,
         structured_outputs=True,
-
         instructions=[
-            "Perform deep web research on the given target companies.",
-            "Identify recent news, product updates, funding rounds, or hiring spikes as triggers.",
-            "Provide an actionable 2-3 sentence intelligence summary for each company.",
-            "Return the data strictly structured according to the response model.",
+            "You will be given ONE company. Use web search to find recent, "
+            "verifiable signals: news, product updates, funding, hiring, or expansion.",
+            "Return each signal as one plain sentence with its source URL, source "
+            "title, and publication date when the source shows one. Mirror the "
+            "signal texts in triggers for compatibility.",
+            "Provide an actionable 2-3 sentence summary based only on what the "
+            "sources say. If nothing recent is verifiable, return empty signals "
+            "and say so in the summary rather than inventing a trigger.",
+            *TRUST_INSTRUCTIONS,
         ],
     )

@@ -27,21 +27,24 @@ const stageDefinitions: Pick<StageState, "id" | "label" | "hint" | "icon">[] = [
   { id: "email_generation", label: "Writing your drafts", hint: "Turning the research into friendly first emails", icon: Mail },
 ];
 
-const examples: { label: string; criteria: string; role: string }[] = [
+const examples: { label: string; criteria: string; role: string; offer: string }[] = [
   {
     label: "Fintech startups in Lagos",
     criteria: "Early-stage fintech startups in Lagos that are growing their engineering teams",
     role: "CTO or Head of Engineering",
+    offer: "Backend engineering support that helps fintech teams ship payments features faster",
   },
   {
     label: "Logistics companies in West Africa",
     criteria: "Logistics and delivery companies in West Africa with 50 to 500 staff",
     role: "VP of Operations or Head of Logistics",
+    offer: "Route planning that cuts failed deliveries for growing dispatch teams",
   },
   {
     label: "B2B SaaS companies hiring sales staff",
     criteria: "B2B SaaS companies in London that are hiring sales and customer success staff",
     role: "VP of Sales or Head of Revenue",
+    offer: "Outreach research that helps new sales hires book meetings sooner",
   },
 ];
 
@@ -52,6 +55,10 @@ function initialStages(): StageState[] {
 export function PipelineExecutionPanel({ onComplete }: { onComplete: (result: PipelineResult) => void }) {
   const [criteria, setCriteria] = useState("");
   const [targetRole, setTargetRole] = useState("");
+  const [offer, setOffer] = useState("");
+  const [senderName, setSenderName] = useState("");
+  const [senderCompany, setSenderCompany] = useState("");
+  const [callToAction, setCallToAction] = useState("");
   const [isRunning, setIsRunning] = useState(false);
   const [hasRun, setHasRun] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -60,7 +67,7 @@ export function PipelineExecutionPanel({ onComplete }: { onComplete: (result: Pi
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!criteria.trim() || isRunning) return;
+    if (!criteria.trim() || !offer.trim() || isRunning) return;
 
     setIsRunning(true);
     setHasRun(true);
@@ -70,7 +77,14 @@ export function PipelineExecutionPanel({ onComplete }: { onComplete: (result: Pi
 
     try {
       const result = await runPipelineWithProgress(
-        { criteria: criteria.trim(), target_role: targetRole.trim() || "Founder or CTO" },
+        {
+          criteria: criteria.trim(),
+          target_role: targetRole.trim() || "Founder or CTO",
+          offer: offer.trim(),
+          sender_name: senderName.trim() || undefined,
+          sender_company: senderCompany.trim() || undefined,
+          call_to_action: callToAction.trim() || undefined,
+        },
         (progressEvent: PipelineProgressEvent) => {
           if (progressEvent.type === "stage") {
             setStages((current) =>
@@ -144,6 +158,7 @@ export function PipelineExecutionPanel({ onComplete }: { onComplete: (result: Pi
                 onClick={() => {
                   setCriteria(example.criteria);
                   setTargetRole(example.role);
+                  setOffer(example.offer);
                 }}
               >
                 {example.label}
@@ -151,6 +166,59 @@ export function PipelineExecutionPanel({ onComplete }: { onComplete: (result: Pi
             ))}
           </div>
         </div>
+
+        <div className="sx-field">
+          <label htmlFor="scout-offer">What do you offer?</label>
+          <p className="sx-field-hint" id="scout-offer-hint">
+            This is what makes your drafts sound like you — what you sell and who it helps.
+          </p>
+          <textarea
+            id="scout-offer"
+            aria-describedby="scout-offer-hint"
+            value={offer}
+            onChange={(event) => setOffer(event.target.value)}
+            placeholder="e.g. Route planning that cuts failed deliveries for growing dispatch teams"
+            rows={2}
+            disabled={isRunning}
+            required
+          />
+        </div>
+
+        <details className="sx-about-you">
+          <summary>About you (optional, but it helps)</summary>
+          <div className="sx-about-grid">
+            <div className="sx-field">
+              <label htmlFor="scout-sender-name">Your name</label>
+              <input
+                id="scout-sender-name"
+                value={senderName}
+                onChange={(event) => setSenderName(event.target.value)}
+                placeholder="e.g. Solomon"
+                disabled={isRunning}
+              />
+            </div>
+            <div className="sx-field">
+              <label htmlFor="scout-sender-company">Your company</label>
+              <input
+                id="scout-sender-company"
+                value={senderCompany}
+                onChange={(event) => setSenderCompany(event.target.value)}
+                placeholder="e.g. RouteFlow"
+                disabled={isRunning}
+              />
+            </div>
+            <div className="sx-field">
+              <label htmlFor="scout-cta">What should the email ask for?</label>
+              <input
+                id="scout-cta"
+                value={callToAction}
+                onChange={(event) => setCallToAction(event.target.value)}
+                placeholder="e.g. Open to a 15-minute look this week?"
+                disabled={isRunning}
+              />
+            </div>
+          </div>
+        </details>
 
         <div className="sx-brief-actions">
           <div className="sx-field sx-field-role">
@@ -163,7 +231,7 @@ export function PipelineExecutionPanel({ onComplete }: { onComplete: (result: Pi
               disabled={isRunning}
             />
           </div>
-          <button className="sx-button sx-button-primary sx-button-big" type="submit" disabled={!criteria.trim() || isRunning}>
+          <button className="sx-button sx-button-primary sx-button-big" type="submit" disabled={!criteria.trim() || !offer.trim() || isRunning}>
             {isRunning ? (
               <>
                 <span className="sx-spinner" aria-hidden="true" /> Scouting for you…
@@ -179,8 +247,12 @@ export function PipelineExecutionPanel({ onComplete }: { onComplete: (result: Pi
             )}
           </button>
         </div>
-        {!criteria.trim() && !isRunning && (
-          <p className="sx-brief-note">Describe the companies above, or tap an example, and we’ll take it from there.</p>
+        {(!criteria.trim() || !offer.trim()) && !isRunning && (
+          <p className="sx-brief-note">
+            {!criteria.trim()
+              ? "Describe the companies above, or tap an example, and we’ll take it from there."
+              : "Add what you offer above — that’s what turns a generic draft into a personal one."}
+          </p>
         )}
       </form>
 

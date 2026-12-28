@@ -1745,3 +1745,104 @@ code {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Offer brief, scores, sources, warnings ---------- */
+
+.sx-about-you {
+  margin: 4px 0 18px;
+  border: 1.5px dashed #e3d5b8;
+  border-radius: 18px;
+  padding: 14px 18px;
+  background: #fffaf0;
+}
+
+.sx-about-you summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--sx-teal-dark);
+  padding: 4px 0;
+}
+
+.sx-about-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.sx-alert-warning {
+  background: #fff6e0;
+  border: 1.5px solid #f2d492;
+  color: #6b4e12;
+  align-items: flex-start;
+}
+
+.sx-warning-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.sx-account-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sx-score-badge {
+  background: var(--sx-teal-soft);
+  color: var(--sx-teal-dark);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.sx-confidence-badge {
+  background: #fff3d6;
+  color: #7a5a14;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sx-reason-list {
+  margin: 0 0 6px;
+  padding-left: 18px;
+  line-height: 1.55;
+}
+
+.sx-source-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.sx-source-list a {
+  color: var(--sx-teal-dark);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.sx-source-list-compact {
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.sx-draft-signal {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: #fff6e0;
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: #6b4e12;
+}
