@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Activity, Building2, Check, CircleAlert, Mail, Search, Sparkles, Users } from "lucide-react";
+import { Building2, Check, CircleAlert, Mail, Radar, RotateCcw, Users, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
   PipelineProgressEvent,
@@ -11,24 +11,50 @@ import {
 } from "@/lib/backendService";
 
 type StageStatus = "pending" | "running" | "completed" | "error";
-type StageState = { id: PipelineStage; label: string; icon: LucideIcon; status: StageStatus; message: string };
+type StageState = {
+  id: PipelineStage;
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+  status: StageStatus;
+  message: string;
+};
 
-const stageDefinitions: Pick<StageState, "id" | "label" | "icon">[] = [
-  { id: "company_discovery", label: "Company discovery", icon: Building2 },
-  { id: "contact_finding", label: "Decision-makers", icon: Users },
-  { id: "company_research", label: "Company signals", icon: Activity },
-  { id: "email_generation", label: "Email drafts", icon: Mail },
+const stageDefinitions: Pick<StageState, "id" | "label" | "hint" | "icon">[] = [
+  { id: "company_discovery", label: "Finding companies", hint: "Looking for businesses that match your brief", icon: Building2 },
+  { id: "contact_finding", label: "Finding the right people", hint: "Spotting the decision-makers to talk to", icon: Users },
+  { id: "company_research", label: "Checking what's new", hint: "Gathering recent news and buying signals", icon: Zap },
+  { id: "email_generation", label: "Writing your drafts", hint: "Turning the research into friendly first emails", icon: Mail },
+];
+
+const examples: { label: string; criteria: string; role: string }[] = [
+  {
+    label: "Fintech startups in Lagos",
+    criteria: "Early-stage fintech startups in Lagos that are growing their engineering teams",
+    role: "CTO or Head of Engineering",
+  },
+  {
+    label: "Logistics companies in West Africa",
+    criteria: "Logistics and delivery companies in West Africa with 50 to 500 staff",
+    role: "VP of Operations or Head of Logistics",
+  },
+  {
+    label: "B2B SaaS companies hiring sales staff",
+    criteria: "B2B SaaS companies in London that are hiring sales and customer success staff",
+    role: "VP of Sales or Head of Revenue",
+  },
 ];
 
 function initialStages(): StageState[] {
-  return stageDefinitions.map((stage): StageState => ({ ...stage, status: "pending", message: "Waiting to start" }));
+  return stageDefinitions.map((stage): StageState => ({ ...stage, status: "pending", message: stage.hint }));
 }
 
 export function PipelineExecutionPanel({ onComplete }: { onComplete: (result: PipelineResult) => void }) {
-  const [criteria, setCriteria] = useState("Series A FinTech startups in London looking for backend engineers");
-  const [targetRole, setTargetRole] = useState("CTO or VP of Engineering");
+  const [criteria, setCriteria] = useState("");
+  const [targetRole, setTargetRole] = useState("");
   const [isRunning, setIsRunning] = useState(false);
   const [hasRun, setHasRun] = useState(false);
+  const [finished, setFinished] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stages, setStages] = useState<StageState[]>(initialStages);
 
@@ -38,64 +64,198 @@ export function PipelineExecutionPanel({ onComplete }: { onComplete: (result: Pi
 
     setIsRunning(true);
     setHasRun(true);
+    setFinished(false);
     setError(null);
     setStages(initialStages());
 
     try {
       const result = await runPipelineWithProgress(
-        { criteria: criteria.trim(), target_role: targetRole.trim() },
-        (event: PipelineProgressEvent) => {
-          if (event.type === "stage") {
-            setStages((current) => current.map((stage) => stage.id === event.stage
-              ? { ...stage, status: event.status, message: event.message }
-              : stage));
-          } else if (event.type === "error") {
-            if (event.stage) {
-              setStages((current) => current.map((stage) => stage.id === event.stage
-                ? { ...stage, status: "error", message: "This stage could not be completed." }
-                : stage));
+        { criteria: criteria.trim(), target_role: targetRole.trim() || "Founder or CTO" },
+        (progressEvent: PipelineProgressEvent) => {
+          if (progressEvent.type === "stage") {
+            setStages((current) =>
+              current.map((stage) =>
+                stage.id === progressEvent.stage
+                  ? { ...stage, status: progressEvent.status, message: progressEvent.message }
+                  : stage,
+              ),
+            );
+          } else if (progressEvent.type === "error") {
+            if (progressEvent.stage) {
+              setStages((current) =>
+                current.map((stage) =>
+                  stage.id === progressEvent.stage
+                    ? { ...stage, status: "error" as const, message: "We hit a bump here." }
+                    : stage,
+                ),
+              );
             }
-            setError(event.message);
+            setError(progressEvent.message);
           }
         },
       );
-      setStages((current) => current.map((stage) => ({ ...stage, status: "completed" as const })));
+      setStages((current) =>
+        current.map((stage) => ({ ...stage, status: "completed" as const })),
+      );
+      setFinished(true);
       onComplete(result);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Unable to run the pipeline.");
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Something went wrong while scouting. Please try again.",
+      );
     } finally {
       setIsRunning(false);
     }
   }
 
   const completedCount = stages.filter((stage) => stage.status === "completed").length;
+  const progressPercent = Math.round((completedCount / stageDefinitions.length) * 100);
 
-  return <section className="execution-panel">
-    <div className="execution-heading">
-      <div className="spark-icon"><Sparkles size={18} /></div>
-      <div><p className="eyebrow">SCOUT-X pipeline</p><h2>Find your next best accounts</h2><p>Describe your target market and SCOUT-X will research accounts, decision-makers, and outreach opportunities.</p></div>
-    </div>
+  return (
+    <section className="sx-brief-card" aria-label="Start a new search">
+      <form onSubmit={handleSubmit}>
+        <div className="sx-field">
+          <label htmlFor="scout-criteria">What kind of companies are you looking for?</label>
+          <p className="sx-field-hint" id="scout-criteria-hint">
+            Plain words are perfect — industry, place, size, anything that matters to you.
+          </p>
+          <textarea
+            id="scout-criteria"
+            aria-describedby="scout-criteria-hint"
+            value={criteria}
+            onChange={(event) => setCriteria(event.target.value)}
+            placeholder="e.g. Early-stage fintech startups in Lagos that are growing their engineering teams"
+            rows={3}
+            disabled={isRunning}
+          />
+        </div>
 
-    <form onSubmit={handleSubmit} className="execution-form">
-      <label className="execution-field"><span>Company search criteria</span><div className="input-shell"><Search size={17} /><input value={criteria} onChange={(event) => setCriteria(event.target.value)} placeholder="e.g. Series A FinTech startups in London" aria-label="Company search criteria" /></div></label>
-      <label className="execution-field execution-role-field"><span>Decision-maker role</span><div className="input-shell"><Users size={16} /><input value={targetRole} onChange={(event) => setTargetRole(event.target.value)} placeholder="e.g. CTO or VP of Engineering" aria-label="Decision-maker role" /></div></label>
-      <button className="primary-button execution-submit" disabled={!criteria.trim() || isRunning}>
-        {isRunning ? <><span className="button-spinner" /> Running pipeline</> : <><Sparkles size={16} /> Run pipeline</>}
-      </button>
-    </form>
+        <div className="sx-example-row">
+          <span className="sx-example-label">Need a starting point? Try one:</span>
+          <div className="sx-chip-row">
+            {examples.map((example) => (
+              <button
+                key={example.label}
+                type="button"
+                className="sx-chip"
+                disabled={isRunning}
+                onClick={() => {
+                  setCriteria(example.criteria);
+                  setTargetRole(example.role);
+                }}
+              >
+                {example.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
-    {hasRun && <div className="execution-progress" aria-live="polite">
-      <div className="execution-progress-heading"><div><p className="eyebrow">Live execution</p><h3>{error ? "Pipeline stopped" : isRunning ? "Working through your research" : "Pipeline complete"}</h3></div><span className="execution-progress-count">{completedCount} / 4 stages</span></div>
-      <div className="execution-progress-track"><span style={{ width: `${(completedCount / stageDefinitions.length) * 100}%` }} /></div>
-      <div className="execution-stage-list">{stages.map((stage, index) => {
-        const StageIcon = stage.icon;
-        return <div className={`execution-stage stage-${stage.status}`} key={stage.id}>
-          <div className="execution-stage-icon">{stage.status === "completed" ? <Check size={16} /> : stage.status === "error" ? <CircleAlert size={16} /> : stage.status === "running" ? <span className="button-spinner stage-spinner" /> : <StageIcon size={16} />}</div>
-          <div className="execution-stage-copy"><strong>{String(index + 1).padStart(2, "0")} · {stage.label}</strong><span>{stage.message}</span></div>
-          <span className="execution-stage-status">{stage.status === "running" ? "In progress" : stage.status === "completed" ? "Complete" : stage.status === "error" ? "Needs attention" : "Queued"}</span>
-        </div>;
-      })}</div>
-      {error && <div className="search-error execution-error"><CircleAlert size={15} /> {error}</div>}
-    </div>}
-  </section>;
+        <div className="sx-brief-actions">
+          <div className="sx-field sx-field-role">
+            <label htmlFor="scout-role">Who do you want to reach?</label>
+            <input
+              id="scout-role"
+              value={targetRole}
+              onChange={(event) => setTargetRole(event.target.value)}
+              placeholder="e.g. CTO or VP of Engineering"
+              disabled={isRunning}
+            />
+          </div>
+          <button className="sx-button sx-button-primary sx-button-big" type="submit" disabled={!criteria.trim() || isRunning}>
+            {isRunning ? (
+              <>
+                <span className="sx-spinner" aria-hidden="true" /> Scouting for you…
+              </>
+            ) : error ? (
+              <>
+                <RotateCcw size={20} aria-hidden="true" /> Try again
+              </>
+            ) : (
+              <>
+                <Radar size={20} aria-hidden="true" /> Start scouting
+              </>
+            )}
+          </button>
+        </div>
+        {!criteria.trim() && !isRunning && (
+          <p className="sx-brief-note">Describe the companies above, or tap an example, and we’ll take it from there.</p>
+        )}
+      </form>
+
+      {hasRun && (
+        <div className="sx-progress" aria-live="polite">
+          <div className="sx-progress-head">
+            <h3>
+              {error
+                ? "We hit a bump"
+                : finished
+                  ? "All done — here’s what we found"
+                  : "Hang tight, we’re on it"}
+            </h3>
+            <span className="sx-progress-count">
+              Step {Math.min(completedCount + (isRunning ? 1 : 0), stageDefinitions.length)} of {stageDefinitions.length}
+            </span>
+          </div>
+          <div
+            className="sx-progress-track"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressPercent}
+            aria-label="Scouting progress"
+          >
+            <span style={{ width: `${progressPercent}%` }} />
+          </div>
+          <ol className="sx-stepper">
+            {stages.map((stage) => {
+              const StageIcon = stage.icon;
+              return (
+                <li key={stage.id} className={`sx-step sx-step-${stage.status}`}>
+                  <span className="sx-step-icon" aria-hidden="true">
+                    {stage.status === "completed" ? (
+                      <Check size={18} />
+                    ) : stage.status === "error" ? (
+                      <CircleAlert size={18} />
+                    ) : stage.status === "running" ? (
+                      <span className="sx-spinner sx-spinner-small" />
+                    ) : (
+                      <StageIcon size={18} />
+                    )}
+                  </span>
+                  <span className="sx-step-copy">
+                    <strong>{stage.label}</strong>
+                    <span>{stage.message}</span>
+                  </span>
+                  <span className="sx-step-status">
+                    {stage.status === "running"
+                      ? "Working…"
+                      : stage.status === "completed"
+                        ? "Done"
+                        : stage.status === "error"
+                          ? "Stopped"
+                          : "Up next"}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {error && (
+            <div className="sx-alert sx-alert-error" role="alert">
+              <CircleAlert size={20} aria-hidden="true" />
+              <div>
+                <strong>That search didn’t finish.</strong>
+                <p>{error}</p>
+                <p>Your brief is still here — check your connection and tap “Try again” when you’re ready.</p>
+              </div>
+            </div>
+          )}
+          {finished && !error && (
+            <p className="sx-progress-done">Your accounts, signals and drafts are just below. Take a look around.</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }
