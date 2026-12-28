@@ -1,4 +1,4 @@
-# backend/test_pipeline.py
+# backend/manual_pipeline_check.py — manual live-API check, not an automated test
 import os
 from dotenv import load_dotenv
 from backend.workflow import OutreachWorkflow

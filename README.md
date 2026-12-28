@@ -13,7 +13,7 @@ The frontend is a Next.js dashboard. The backend is a FastAPI service that coord
 
 ## Requirements
 
-- Python 3.10 or later
+- Python 3.12 (backend dependencies are pinned and verified on 3.12)
 - Node.js 18 or later and npm
 - An OpenRouter API key, an Exa API key, and a Supabase project
 
@@ -21,7 +21,7 @@ The frontend is a Next.js dashboard. The backend is a FastAPI service that coord
 
 ### 1. Configure the backend
 
-From the repository root, create `backend/.env`. In Supabase, open your project’s **Connect** panel and copy its PostgreSQL connection string into `DATABASE_URL`. Use the direct connection when your network supports its IP version; if it does not, use the **Session pooler** connection string. Keep the entire string private and URL-encode reserved characters in the database password.
+From the repository root, copy `backend/.env.example` to `backend/.env` and fill in your values. In Supabase, open your project’s **Connect** panel and copy its PostgreSQL connection string into `DATABASE_URL`. Use the direct connection when your network supports its IP version; if it does not, use the **Session pooler** connection string. Keep the entire string private and URL-encode reserved characters in the database password.
 
 ```env
 OPENROUTER_API_KEY=your_openrouter_api_key
@@ -122,3 +122,21 @@ research, sourced `signals`, an explainable `icp_score` with
 `score_reasons` per company, `signal_used` on each draft, and `warnings`
 for anything partial or dropped. `GET /api/pipeline-runs` accepts
 `limit` (default 50, max 100) and `offset`.
+
+
+## Development and security notes
+
+- Backend dependencies in `backend/requirements.txt` are pinned to exact
+  versions; update them deliberately and re-run the tests. Test-only deps
+  live in `backend/requirements-dev.txt`
+  (`pytest backend/tests -q` runs with fake agents, no keys needed).
+  `backend/manual_pipeline_check.py` is a manual live-API check, not a test.
+- Copy `backend/.env.example` and `frontend/.env.example` for local setup.
+  Real `.env*` files are git-ignored; only the examples are committed.
+  Never put API keys or `DATABASE_URL` in frontend variables or in git.
+- The API restricts CORS to `FRONTEND_ORIGINS` with GET/POST/OPTIONS, rate
+  limits pipeline runs per user, and returns generic error messages. The
+  frontend sends standard security headers (nosniff, frame denial, referrer
+  and permissions policies).
+- CI (`.github/workflows/ci.yml`) runs backend tests plus frontend
+  typecheck, lint, and build on pushes and pull requests to `main`.
