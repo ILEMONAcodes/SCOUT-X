@@ -3,14 +3,32 @@ import { fetchWithSupabaseAuth } from "@/lib/supabase";
 export type OutreachConfig = {
   criteria: string;
   target_role: string;
+  offer?: string;
+  sender_name?: string;
+  sender_company?: string;
+  proof_points?: string;
+  call_to_action?: string;
+  tone?: string;
+  max_companies?: number;
+  exclude_companies?: string[];
+};
+
+export type SourceRef = {
+  title?: string | null;
+  url: string;
+  published_at?: string | null;
 };
 
 export type CompanyInfo = {
   name: string;
-  website: string;
+  website?: string | null;
   description: string;
   size?: string | null;
   location?: string | null;
+  sources?: SourceRef[];
+  confidence?: number | null;
+  icp_score?: number | null;
+  score_reasons?: string[];
   [key: string]: unknown;
 };
 
@@ -19,12 +37,25 @@ export type ContactInfo = {
   full_name: string;
   title: string;
   background_context?: string | null;
+  profile_url?: string | null;
+  sources?: SourceRef[];
+  confidence?: number | null;
+};
+
+export type ResearchSignal = {
+  text: string;
+  source_url?: string | null;
+  source_title?: string | null;
+  published_at?: string | null;
 };
 
 export type CompanyResearch = {
   company_name: string;
   triggers: string[];
+  signals?: ResearchSignal[];
   summary: string;
+  sources?: SourceRef[];
+  confidence?: number | null;
 };
 
 export type OutreachEmail = {
@@ -33,19 +64,26 @@ export type OutreachEmail = {
   recipient_title: string;
   subject_line: string;
   email_body: string;
+  signal_used?: string | null;
+  personalization_basis?: string | null;
 };
 
 export type PipelineResult = {
   criteria: string;
+  offer?: string | null;
+  sender_company?: string | null;
   companies: CompanyInfo[];
   contacts: ContactInfo[];
   research: CompanyResearch[];
   emails: OutreachEmail[];
+  warnings?: string[];
 };
 
 export type PipelineRunSummary = {
   id: number;
   criteria: string;
+  offer?: string | null;
+  sender_company?: string | null;
   created_at: string;
 };
 

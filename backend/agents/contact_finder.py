@@ -1,33 +1,34 @@
-
 from __future__ import annotations
-import os
+
 from typing import List
+
 from pydantic import BaseModel, Field
-from agno.agent import Agent
-from agno.models.openai import OpenAIChat
-from agno.tools.exa import ExaTools
+
+from backend.agents.common import TRUST_INSTRUCTIONS, build_model, build_search_tools
 from backend.models import ContactInfo
 
-class ContactFinderResponse(BaseModel):
-    contacts: List[ContactInfo] = Field(..., description="List of key decision-makers found for the target companies")
 
-def build_contact_finder() -> Agent:
-    model = OpenAIChat(
-        id="openrouter/free",
-        base_url="https://openrouter.ai/api/v1",
-        api_key=os.getenv("OPENROUTER_API_KEY"),
-    )
+class ContactFinderResponse(BaseModel):
+    contacts: List[ContactInfo] = Field(..., description="Decision-makers found at the company")
+
+
+def build_contact_finder():
+    from agno.agent import Agent
 
     return Agent(
         name="Contact Finder",
-        model=model,
-        tools=[ExaTools(api_key=os.getenv("EXA_API_KEY"))],
+        model=build_model(),
+        tools=build_search_tools(),
         output_schema=ContactFinderResponse,
         structured_outputs=True,
-
         instructions=[
-            "Given target companies and a target role, use web search to find real decision-makers.",
-            "Extract their company name, full name, job title, and any relevant background context.",
-            "Return the data strictly structured according to the response model.",
+            "You will be given ONE company and a target role. Use web search to "
+            "find real people who currently hold that kind of role at that company.",
+            "Extract full name, exact job title, brief background context, and a "
+            "public profile or company-page URL only if you actually saw one.",
+            "Never guess an email address. Never return a person from a "
+            "different company; if you cannot verify anyone, return an empty list.",
+            "Include the sources that support each person and an honest confidence.",
+            *TRUST_INSTRUCTIONS,
         ],
     )
