@@ -3,14 +3,17 @@ venv/
 .venv/
 __pycache__/
 *.pyc
-.env
-/frontend/.env.local
+
+# Environment files: ignore every .env* except the committed examples
+.env*
+!**/.env.example
 
 # Node / Frontend
 node_modules/
 .next/
 dist/
 build/
+frontend/tsconfig.tsbuildinfo
 
 # OS Files
 .DS_Store

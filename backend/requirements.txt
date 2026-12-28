@@ -1,12 +1,14 @@
-fastapi==0.115.0
-uvicorn[standard]==0.30.6
-pydantic==2.9.2
-python-dotenv==1.0.1
-agno
-exa-py
-openai
-httpx
-SQLAlchemy>=2.0,<3.0
-psycopg[binary]>=3.2,<4.0
-PyJWT[crypto]>=2.8,<3.0
-cryptography>=42,<45
+# Pinned exact versions (Python 3.12). Verified together: clean-venv install,
+# backend.main import, and all four agent builders construct.
+fastapi==0.170.0
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+python-dotenv==1.2.5
+agno==3.3.6
+exa-py==2.31.0
+openai==3.76.1
+httpx==0.29.0
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.11
+PyJWT[crypto]==2.15.1
+cryptography==51.0.1
